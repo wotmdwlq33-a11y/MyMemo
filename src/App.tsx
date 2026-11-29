@@ -15,16 +15,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-type Note = {
-  id: number;
-  title: string;
-  body: string;
-  tags: string[];
-  updatedAt: string;
-};
-
-const STORAGE_KEY = 'mymemo.notes';
+import { type Note, browserStorage, countTags, filterNotes, loadNotes, parseTags, saveNotes } from './lib/notes';
 
 const SEED_DATA: Note[] = [
   {
@@ -51,7 +42,7 @@ const SEED_DATA: Note[] = [
 ];
 
 export default function App() {
-  const [notes, setNotes] = useState<Note[]>([]);
+  const [notes, setNotes] = useState<Note[]>(() => loadNotes(browserStorage) ?? SEED_DATA);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -61,46 +52,17 @@ export default function App() {
   const [body, setBody] = useState('');
   const [tagsInput, setTagsInput] = useState('');
 
-  // Initial load
+  // 메모가 바뀔 때마다 저장한다 (빈 목록도 저장해 마지막 메모 삭제가 유지되도록 함)
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      setNotes(JSON.parse(saved));
-    } else {
-      setNotes(SEED_DATA);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_DATA));
-    }
-  }, []);
-
-  // Save changes
-  useEffect(() => {
-    if (notes.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-    }
+    saveNotes(browserStorage, notes);
   }, [notes]);
 
-  const allTags = useMemo(() => {
-    const counts: Record<string, number> = {};
-    notes.forEach(note => {
-      note.tags.forEach(tag => {
-        counts[tag] = (counts[tag] || 0) + 1;
-      });
-    });
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [notes]);
+  const allTags = useMemo(() => countTags(notes), [notes]);
 
-  const filteredNotes = useMemo(() => {
-    return notes.filter(note => {
-      const matchesSearch = 
-        note.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        note.body.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        note.tags.some(t => t.toLowerCase().includes(searchTerm.toLowerCase()));
-      
-      const matchesTag = selectedTag ? note.tags.includes(selectedTag) : true;
-      
-      return matchesSearch && matchesTag;
-    }).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  }, [notes, searchTerm, selectedTag]);
+  const filteredNotes = useMemo(
+    () => filterNotes(notes, searchTerm, selectedTag),
+    [notes, searchTerm, selectedTag],
+  );
 
   const handleAddNote = () => {
     if (!title.trim()) return;
@@ -109,13 +71,11 @@ export default function App() {
       id: Date.now(),
       title: title.trim(),
       body: body.trim(),
-      tags: tagsInput.split(',').map(t => t.trim()).filter(Boolean),
+      tags: parseTags(tagsInput),
       updatedAt: new Date().toISOString(),
     };
 
-    const updatedNotes = [newNote, ...notes];
-    setNotes(updatedNotes);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedNotes));
+    setNotes(prev => [newNote, ...prev]);
     
     // Reset and close
     setTitle('');
@@ -126,9 +86,7 @@ export default function App() {
 
   const handleDeleteNote = (id: number) => {
     if (window.confirm('정말 이 메모를 삭제할까요?')) {
-      const updatedNotes = notes.filter(n => n.id !== id);
-      setNotes(updatedNotes);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedNotes));
+      setNotes(prev => prev.filter(n => n.id !== id));
     }
   };
 
