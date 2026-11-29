@@ -15,16 +15,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-type Note = {
-  id: number;
-  title: string;
-  body: string;
-  tags: string[];
-  updatedAt: string;
-};
-
-const STORAGE_KEY = 'mymemo.notes';
+import { type Note, STORAGE_KEY, browserStorage, countTags, filterNotes, loadNotes, nextNoteId, parseNotes, parseTags, resolveSelectedTag, saveNotes } from './lib/notes';
 
 const SEED_DATA: Note[] = [
   {
@@ -51,7 +42,7 @@ const SEED_DATA: Note[] = [
 ];
 
 export default function App() {
-  const [notes, setNotes] = useState<Note[]>([]);
+  const [notes, setNotes] = useState<Note[]>(() => loadNotes(browserStorage) ?? SEED_DATA);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -60,62 +51,49 @@ export default function App() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [tagsInput, setTagsInput] = useState('');
+  // 마지막 저장이 실패했는지 (용량 초과, 비공개 모드 등)
+  const [saveFailed, setSaveFailed] = useState(false);
 
-  // Initial load
+  // 메모가 바뀔 때마다 저장한다 (빈 목록도 저장해 마지막 메모 삭제가 유지되도록 함)
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      setNotes(JSON.parse(saved));
-    } else {
-      setNotes(SEED_DATA);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_DATA));
-    }
+    setSaveFailed(!saveNotes(browserStorage, notes));
+  }, [notes]);
+
+  // 다른 탭에서 메모를 바꾸면 이 탭의 목록도 갱신한다.
+  // (갱신하지 않으면 이 탭의 오래된 목록이 다음 저장 때 다른 탭의 변경을 덮어쓴다)
+  // 값이 지워졌거나 읽을 수 없는 값이면 무시해 이 탭의 메모를 지우지 않는다.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || e.newValue === null) return;
+      const next = parseNotes(e.newValue);
+      if (next !== null) setNotes(next);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  // Save changes
-  useEffect(() => {
-    if (notes.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-    }
-  }, [notes]);
+  const allTags = useMemo(() => countTags(notes), [notes]);
 
-  const allTags = useMemo(() => {
-    const counts: Record<string, number> = {};
-    notes.forEach(note => {
-      note.tags.forEach(tag => {
-        counts[tag] = (counts[tag] || 0) + 1;
-      });
-    });
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [notes]);
+  // 선택한 태그가 사라졌으면 필터를 해제한 것으로 본다
+  const activeTag = resolveSelectedTag(selectedTag, allTags);
 
-  const filteredNotes = useMemo(() => {
-    return notes.filter(note => {
-      const matchesSearch = 
-        note.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        note.body.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        note.tags.some(t => t.toLowerCase().includes(searchTerm.toLowerCase()));
-      
-      const matchesTag = selectedTag ? note.tags.includes(selectedTag) : true;
-      
-      return matchesSearch && matchesTag;
-    }).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  }, [notes, searchTerm, selectedTag]);
+  const filteredNotes = useMemo(
+    () => filterNotes(notes, searchTerm, activeTag),
+    [notes, searchTerm, activeTag],
+  );
 
   const handleAddNote = () => {
     if (!title.trim()) return;
 
     const newNote: Note = {
-      id: Date.now(),
+      id: nextNoteId(notes),
       title: title.trim(),
       body: body.trim(),
-      tags: tagsInput.split(',').map(t => t.trim()).filter(Boolean),
+      tags: parseTags(tagsInput),
       updatedAt: new Date().toISOString(),
     };
 
-    const updatedNotes = [newNote, ...notes];
-    setNotes(updatedNotes);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedNotes));
+    setNotes(prev => [newNote, ...prev]);
     
     // Reset and close
     setTitle('');
@@ -126,9 +104,7 @@ export default function App() {
 
   const handleDeleteNote = (id: number) => {
     if (window.confirm('정말 이 메모를 삭제할까요?')) {
-      const updatedNotes = notes.filter(n => n.id !== id);
-      setNotes(updatedNotes);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedNotes));
+      setNotes(prev => prev.filter(n => n.id !== id));
     }
   };
 
@@ -167,13 +143,21 @@ export default function App() {
         </div>
       </header>
 
+      {saveFailed && (
+        <div role="alert" className="bg-rose-50 border-b border-rose-200 text-rose-700 text-sm">
+          <div className="max-w-7xl mx-auto px-4 py-2">
+            메모를 브라우저에 저장하지 못했습니다. 저장 공간이 부족하거나 비공개 모드일 수 있습니다. 페이지를 닫으면 변경 내용이 사라질 수 있습니다.
+          </div>
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto px-4 py-8 flex flex-col md:flex-row gap-8">
         {/* Sidebar */}
         <aside className="w-full md:w-64 flex-shrink-0">
           <nav className="space-y-1">
             <button 
               onClick={() => setSelectedTag(null)}
-              className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${!selectedTag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${!activeTag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
             >
               <div className="flex items-center gap-2">
                 <Layers size={16} />
@@ -189,8 +173,8 @@ export default function App() {
             {allTags.map(([tag, count]) => (
               <button 
                 key={tag}
-                onClick={() => setSelectedTag(tag === selectedTag ? null : tag)}
-                className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${selectedTag === tag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
+                onClick={() => setSelectedTag(tag === activeTag ? null : tag)}
+                className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTag === tag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
               >
                 <div className="flex items-center gap-2">
                   <TagIcon size={16} />
@@ -207,7 +191,7 @@ export default function App() {
           {filteredNotes.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-400 bg-white border border-dashed border-slate-200 rounded-3xl">
               <Layers size={48} className="mb-4 opacity-20" />
-              <p>검색 결과에 맞는 메모가 없습니다.</p>
+              <p>{notes.length === 0 ? '아직 메모가 없습니다. 새 메모를 작성해 보세요.' : '검색 결과에 맞는 메모가 없습니다.'}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
