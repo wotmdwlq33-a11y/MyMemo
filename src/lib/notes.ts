@@ -41,6 +41,7 @@ function isNote(value: unknown): value is Note {
  * - 저장된 값이 없으면 `null` (호출 측에서 초기 데이터를 쓸지 결정)
  * - JSON이 손상됐거나 배열이 아니면 원본을 `BACKUP_KEY`에 보관하고 빈 배열
  * - 형식이 잘못된 항목은 건너뛰고, 태그는 중복을 제거한다
+ * - 같은 id 가 여러 번 나오면 처음 것만 남긴다 (React key 충돌·함께 삭제되는 문제 방지)
  */
 export function loadNotes(storage: StorageLike): Note[] | null {
   let raw: string | null;
@@ -66,7 +67,20 @@ export function loadNotes(storage: StorageLike): Note[] | null {
     return [];
   }
 
-  return parsed.filter(isNote).map((n) => ({ ...n, tags: [...new Set(n.tags)] }));
+  const seenIds = new Set<number>();
+  const notes: Note[] = [];
+  for (const n of parsed) {
+    if (!isNote(n) || seenIds.has(n.id)) continue;
+    seenIds.add(n.id);
+    notes.push({ ...n, tags: [...new Set(n.tags)] });
+  }
+  return notes;
+}
+
+/** 새 메모 id. 기본은 현재 시각이고, 이미 쓰는 id 와 겹치면 가장 큰 id + 1 을 쓴다. */
+export function nextNoteId(notes: Note[], now: number = Date.now()): number {
+  if (!notes.some((n) => n.id === now)) return now;
+  return Math.max(...notes.map((n) => n.id)) + 1;
 }
 
 /** 메모를 저장한다. 저장소를 쓸 수 없으면(용량 초과, 비공개 모드 등) false를 반환한다. */

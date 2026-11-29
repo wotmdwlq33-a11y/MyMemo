@@ -15,7 +15,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { type Note, browserStorage, countTags, filterNotes, loadNotes, parseTags, resolveSelectedTag, saveNotes } from './lib/notes';
+import { type Note, browserStorage, countTags, filterNotes, loadNotes, nextNoteId, parseTags, resolveSelectedTag, saveNotes } from './lib/notes';
 
 const SEED_DATA: Note[] = [
   {
@@ -73,7 +73,7 @@ export default function App() {
     if (!title.trim()) return;
 
     const newNote: Note = {
-      id: Date.now(),
+      id: nextNoteId(notes),
       title: title.trim(),
       body: body.trim(),
       tags: parseTags(tagsInput),

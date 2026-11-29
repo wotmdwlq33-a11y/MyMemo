@@ -5,6 +5,7 @@ import {
   countTags,
   filterNotes,
   loadNotes,
+  nextNoteId,
   parseTags,
   resolveSelectedTag,
   saveNotes,
@@ -126,5 +127,22 @@ describe('resolveSelectedTag', () => {
   });
   it('선택이 없으면 null', () => {
     expect(resolveSelectedTag(null, [['a', 1]])).toBeNull();
+  });
+});
+
+describe('중복 id 처리', () => {
+  it('loadNotes 는 같은 id 중 처음 것만 남긴다', () => {
+    const storage = memoryStorage({
+      [STORAGE_KEY]: JSON.stringify([note({ id: 1, title: 'a' }), note({ id: 2 }), note({ id: 1, title: 'b' })]),
+    });
+    const loaded = loadNotes(storage)!;
+    expect(loaded.map((n) => n.id)).toEqual([1, 2]);
+    expect(loaded[0].title).toBe('a');
+  });
+  it('nextNoteId 는 겹치지 않으면 현재 시각을 쓴다', () => {
+    expect(nextNoteId([note({ id: 1 })], 500)).toBe(500);
+  });
+  it('nextNoteId 는 겹치면 가장 큰 id + 1', () => {
+    expect(nextNoteId([note({ id: 500 }), note({ id: 900 })], 500)).toBe(901);
   });
 });
