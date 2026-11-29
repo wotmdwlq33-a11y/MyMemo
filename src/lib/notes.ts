@@ -52,13 +52,8 @@ export function loadNotes(storage: StorageLike): Note[] | null {
   }
   if (raw === null) return null;
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = undefined;
-  }
-  if (!Array.isArray(parsed)) {
+  const notes = parseNotes(raw);
+  if (notes === null) {
     try {
       storage.setItem(BACKUP_KEY, raw);
     } catch {
@@ -66,6 +61,21 @@ export function loadNotes(storage: StorageLike): Note[] | null {
     }
     return [];
   }
+  return notes;
+}
+
+/**
+ * 저장된 문자열을 메모 배열로 바꾼다. JSON 이 손상됐거나 배열이 아니면 `null`.
+ * 형식이 잘못된 항목은 건너뛰고, 태그 중복과 같은 id 의 뒤쪽 항목은 버린다.
+ */
+export function parseNotes(raw: string): Note[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
 
   const seenIds = new Set<number>();
   const notes: Note[] = [];

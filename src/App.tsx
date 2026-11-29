@@ -15,7 +15,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { type Note, browserStorage, countTags, filterNotes, loadNotes, nextNoteId, parseTags, resolveSelectedTag, saveNotes } from './lib/notes';
+import { type Note, STORAGE_KEY, browserStorage, countTags, filterNotes, loadNotes, nextNoteId, parseNotes, parseTags, resolveSelectedTag, saveNotes } from './lib/notes';
 
 const SEED_DATA: Note[] = [
   {
@@ -58,6 +58,19 @@ export default function App() {
   useEffect(() => {
     setSaveFailed(!saveNotes(browserStorage, notes));
   }, [notes]);
+
+  // 다른 탭에서 메모를 바꾸면 이 탭의 목록도 갱신한다.
+  // (갱신하지 않으면 이 탭의 오래된 목록이 다음 저장 때 다른 탭의 변경을 덮어쓴다)
+  // 값이 지워졌거나 읽을 수 없는 값이면 무시해 이 탭의 메모를 지우지 않는다.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || e.newValue === null) return;
+      const next = parseNotes(e.newValue);
+      if (next !== null) setNotes(next);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const allTags = useMemo(() => countTags(notes), [notes]);
 

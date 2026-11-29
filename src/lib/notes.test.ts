@@ -6,6 +6,7 @@ import {
   filterNotes,
   loadNotes,
   nextNoteId,
+  parseNotes,
   parseTags,
   resolveSelectedTag,
   saveNotes,
@@ -144,5 +145,16 @@ describe('중복 id 처리', () => {
   });
   it('nextNoteId 는 겹치면 가장 큰 id + 1', () => {
     expect(nextNoteId([note({ id: 500 }), note({ id: 900 })], 500)).toBe(901);
+  });
+});
+
+describe('parseNotes', () => {
+  it('손상된 JSON 이나 배열이 아닌 값은 null', () => {
+    expect(parseNotes('{oops')).toBeNull();
+    expect(parseNotes('{"a":1}')).toBeNull();
+  });
+  it('올바른 값은 정리된 메모 배열', () => {
+    const raw = JSON.stringify([note({ id: 1, tags: ['a', 'a'] }), { id: 'x' }]);
+    expect(parseNotes(raw)).toEqual([note({ id: 1, tags: ['a'] })]);
   });
 });
