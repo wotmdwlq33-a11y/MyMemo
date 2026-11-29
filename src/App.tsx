@@ -15,7 +15,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { type Note, browserStorage, countTags, filterNotes, loadNotes, parseTags, saveNotes } from './lib/notes';
+import { type Note, browserStorage, countTags, filterNotes, loadNotes, parseTags, resolveSelectedTag, saveNotes } from './lib/notes';
 
 const SEED_DATA: Note[] = [
   {
@@ -59,9 +59,12 @@ export default function App() {
 
   const allTags = useMemo(() => countTags(notes), [notes]);
 
+  // 선택한 태그가 사라졌으면 필터를 해제한 것으로 본다
+  const activeTag = resolveSelectedTag(selectedTag, allTags);
+
   const filteredNotes = useMemo(
-    () => filterNotes(notes, searchTerm, selectedTag),
-    [notes, searchTerm, selectedTag],
+    () => filterNotes(notes, searchTerm, activeTag),
+    [notes, searchTerm, activeTag],
   );
 
   const handleAddNote = () => {
@@ -131,7 +134,7 @@ export default function App() {
           <nav className="space-y-1">
             <button 
               onClick={() => setSelectedTag(null)}
-              className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${!selectedTag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${!activeTag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
             >
               <div className="flex items-center gap-2">
                 <Layers size={16} />
@@ -147,8 +150,8 @@ export default function App() {
             {allTags.map(([tag, count]) => (
               <button 
                 key={tag}
-                onClick={() => setSelectedTag(tag === selectedTag ? null : tag)}
-                className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${selectedTag === tag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
+                onClick={() => setSelectedTag(tag === activeTag ? null : tag)}
+                className={`w-full flex items-center justify-between px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTag === tag ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
               >
                 <div className="flex items-center gap-2">
                   <TagIcon size={16} />
@@ -165,7 +168,7 @@ export default function App() {
           {filteredNotes.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-400 bg-white border border-dashed border-slate-200 rounded-3xl">
               <Layers size={48} className="mb-4 opacity-20" />
-              <p>검색 결과에 맞는 메모가 없습니다.</p>
+              <p>{notes.length === 0 ? '아직 메모가 없습니다. 새 메모를 작성해 보세요.' : '검색 결과에 맞는 메모가 없습니다.'}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

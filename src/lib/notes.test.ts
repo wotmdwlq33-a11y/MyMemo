@@ -6,6 +6,7 @@ import {
   filterNotes,
   loadNotes,
   parseTags,
+  resolveSelectedTag,
   saveNotes,
   type Note,
 } from './notes';
@@ -111,5 +112,19 @@ describe('filterNotes', () => {
     const copy = [...notes];
     filterNotes(notes, '', null);
     expect(notes).toEqual(copy);
+  });
+});
+
+describe('resolveSelectedTag', () => {
+  it('선택한 태그가 남아 있으면 그대로 둔다', () => {
+    expect(resolveSelectedTag('a', [['a', 1]])).toBe('a');
+  });
+  it('선택한 태그를 가진 메모가 모두 사라지면 null', () => {
+    const tags = countTags([note({ tags: ['b'] })]);
+    expect(resolveSelectedTag('a', tags)).toBeNull();
+    expect(resolveSelectedTag('a', [])).toBeNull();
+  });
+  it('선택이 없으면 null', () => {
+    expect(resolveSelectedTag(null, [['a', 1]])).toBeNull();
   });
 });

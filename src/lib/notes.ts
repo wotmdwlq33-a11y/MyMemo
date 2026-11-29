@@ -90,6 +90,15 @@ export function countTags(notes: Note[]): [string, number][] {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+/**
+ * 선택한 태그가 더 이상 어떤 메모에도 없으면(마지막 메모 삭제 등) `null`을 반환해
+ * 보이지 않는 필터가 남아 목록이 비는 일을 막는다.
+ */
+export function resolveSelectedTag(selectedTag: string | null, tagCounts: [string, number][]): string | null {
+  if (selectedTag === null) return null;
+  return tagCounts.some(([tag]) => tag === selectedTag) ? selectedTag : null;
+}
+
 function timeOf(iso: string): number {
   const t = new Date(iso).getTime();
   return Number.isNaN(t) ? 0 : t;
