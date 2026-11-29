@@ -51,10 +51,12 @@ export default function App() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [tagsInput, setTagsInput] = useState('');
+  // 마지막 저장이 실패했는지 (용량 초과, 비공개 모드 등)
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // 메모가 바뀔 때마다 저장한다 (빈 목록도 저장해 마지막 메모 삭제가 유지되도록 함)
   useEffect(() => {
-    saveNotes(browserStorage, notes);
+    setSaveFailed(!saveNotes(browserStorage, notes));
   }, [notes]);
 
   const allTags = useMemo(() => countTags(notes), [notes]);
@@ -127,6 +129,14 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {saveFailed && (
+        <div role="alert" className="bg-rose-50 border-b border-rose-200 text-rose-700 text-sm">
+          <div className="max-w-7xl mx-auto px-4 py-2">
+            메모를 브라우저에 저장하지 못했습니다. 저장 공간이 부족하거나 비공개 모드일 수 있습니다. 페이지를 닫으면 변경 내용이 사라질 수 있습니다.
+          </div>
+        </div>
+      )}
 
       <div className="max-w-7xl mx-auto px-4 py-8 flex flex-col md:flex-row gap-8">
         {/* Sidebar */}
